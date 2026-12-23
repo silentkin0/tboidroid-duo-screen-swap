@@ -1,32 +1,11 @@
-name: Build APK
-
-permissions:
-  contents: read
-
-concurrency:
-  group: build-apk-${{ github.ref }}
-  cancel-in-progress: true
+name: Build Android APK
 
 on:
-  push:
-    branches:
-      - main
-      - master
-      - "feat/**"
-  workflow_dispatch:
-    inputs:
-      build_type:
-        description: "Type de build (debug ou release)"
-        required: false
-        default: "debug"
-        type: choice
-        options:
-          - debug
-          - release
 
-defaults:
-  run:
-    shell: bash
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
 
 jobs:
   build:
@@ -34,88 +13,39 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: "17"
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache Android SDK
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/runner/.android/sdk
+          key: android-sdk-37-ndk-29-${{ runner.os }}
 
       - name: Set up Android SDK & NDK
         run: |
-          set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-$HOME/Android/Sdk}"
-          mkdir -p "$SDK_ROOT/cmdline-tools"
+          echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;29.0.14206865"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> $GITHUB_ENV
 
-          if [ ! -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ] && [ ! -x "$SDK_ROOT/cmdline-tools/bin/sdkmanager" ]; then
-            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip
-            unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
-            mv /tmp/cmdtools/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
-            rm -rf /tmp/cmdtools /tmp/cmdtools.zip
-          fi
-
-          if [ -d "$SDK_ROOT/cmdline-tools/latest/bin" ]; then
-            CMDLINE_BIN="$SDK_ROOT/cmdline-tools/latest/bin"
-          else
-            CMDLINE_BIN="$SDK_ROOT/cmdline-tools/bin"
-          fi
-
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "$CMDLINE_BIN:$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-
-          yes | "$CMDLINE_BIN/sdkmanager" --licenses >/dev/null || true
-          "$CMDLINE_BIN/sdkmanager" --install "ndk;27.0.12077973" "cmake;3.22.1" "build-tools;35.0.0" "platforms;android-35"
-
-      - name: Verify Duo swap-screens files
+      - name: Run Build Script
         run: |
-          set -euo pipefail
-          TARGET_DIR="android/java/org/tboi/recomp"
-          if [ ! -d "$TARGET_DIR" ]; then
-            TARGET_DIR="$(find . -path '*/org/tboi/recomp' -type d | head -n 1 || true)"
-          fi
-          echo "Target package dir: ${TARGET_DIR:-NOT_FOUND}"
-          if [ -n "${TARGET_DIR:-}" ]; then
-            ls -la "$TARGET_DIR"
-            for f in Launcher.java DuoPanel.java IsaacActivity.java; do
-              if [ ! -f "$TARGET_DIR/$f" ]; then
-                echo "Missing expected file: $TARGET_DIR/$f"
-                exit 1
-              fi
-            done
-          else
-            echo "Could not locate org/tboi/recomp directory"
-            exit 1
-          fi
+          python3 android/build_android.py
 
-      - name: Prepare Gradle wrapper
-        run: |
-          set -euo pipefail
-          GRADLE_DIR="."
-          if [ ! -f "./gradlew" ] && [ -f "./android/gradlew" ]; then
-            GRADLE_DIR="./android"
-          fi
-          echo "GRADLE_DIR=$GRADLE_DIR" >> "$GITHUB_ENV"
-          chmod +x "$GRADLE_DIR/gradlew"
-
-      - name: Build APK (Debug)
-        if: github.event_name == 'push' || inputs.build_type == 'debug'
-        run: |
-          set -euo pipefail
-          "$GRADLE_DIR/gradlew" -p "$GRADLE_DIR" assembleDebug
-
-      - name: Build APK (Release unsigned)
-        if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'release'
-        run: |
-          set -euo pipefail
-          "$GRADLE_DIR/gradlew" -p "$GRADLE_DIR" assembleRelease
-
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: tboidroid-duo-apk
-          if-no-files-found: error
-          path: |
-            **/*.apk
-            !**/intermediates/**
-            !**/tmp/**
+          name: app-release
+          path: app/build/outputs/apk/release/*.apk
