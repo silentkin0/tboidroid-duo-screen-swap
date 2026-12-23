@@ -1,6 +1,16 @@
 name: Build APK
 
-on: workflow_dispatch: inputs: build_type: description: "Type de build (debug ou release)" required: false default: "debug" type: choice options: - debug - release
+on:
+  workflow_dispatch:
+    inputs:
+        build_type: 
+          description: "Type de build (debug ou release)" 
+          required: false 
+          default: "debug" 
+          type: choice 
+          options: 
+            - debug 
+            - release
 
 jobs: build: runs-on: ubuntu-latest steps: - name: Checkout repository uses: actions/checkout@v4
 
