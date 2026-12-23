@@ -3,51 +3,51 @@ name: Build APK
 on:
   workflow_dispatch:
     inputs:
-        build_type: 
-          description: "Type de build (debug ou release)" 
-          required: false 
-          default: "debug" 
-          type: choice 
-          options: 
-            - debug 
-            - release
+      build_type:
+        description: "Type de build (debug ou release)"
+        required: false
+        default: "debug"
+        type: choice
+        options:
+          - debug
+          - release
 
-jobs: 
-  build: 
-    runs-on: ubuntu-latest 
-    steps: - 
-    name: 
-    Checkout repository uses: actions/checkout@v4
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-  - name: Set up JDK 17
-    uses: actions/setup-java@v4
-    with:
-      distribution: temurin
-      java-version: "17"
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
 
-  - name: Set up Android SDK & NDK
-    uses: android-actions/setup-android@v3
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
 
-  - name: Install Android NDK & CMake
-    run: |
-      sdkmanager --install "ndk;27.0.12077973" "cmake;3.22.1" "build-tools;35.0.0" "platforms;android-35"
+      - name: Install Android NDK & CMake
+        run: |
+          sdkmanager --install "ndk;27.0.12077973" "cmake;3.22.1" "build-tools;35.0.0" "platforms;android-35"
 
-  - name: Apply Duo swap-screens files
-    run: |
-      # Copiez ici vos fichiers mis à jour depuis Drive dans android/java/org/tboi/recomp/
-      # (pensez à renommer Launcher_V2.java -> Launcher.java)
-      ls -la android/java/org/tboi/recomp/ || true
+      - name: Apply Duo swap-screens files
+        run: |
+          # Copiez ici vos fichiers mis à jour depuis Drive dans android/java/org/tboi/recomp/
+          # (pensez à renommer Launcher_V2.java -> Launcher.java)
+          ls -la android/java/org/tboi/recomp/ || true
 
-  - name: Build APK (Debug)
-    if: inputs.build_type == 'debug' || github.event_name == 'push'
-    run: ./gradlew assembleDebug
+      - name: Build APK (Debug)
+        if: inputs.build_type == 'debug' || github.event_name == 'push'
+        run: ./gradlew assembleDebug
 
-  - name: Build APK (Release unsigned/signed)
-    if: inputs.build_type == 'release'
-    run: ./gradlew assembleRelease
+      - name: Build APK (Release unsigned/signed)
+        if: inputs.build_type == 'release'
+        run: ./gradlew assembleRelease
 
-  - name: Upload APK artifact
-    uses: actions/upload-artifact@v4
-    with:
-      name: tboidroid-duo-apk
-      path: "**/*.apk"
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tboidroid-duo-apk
+          path: "**/*.apk"
