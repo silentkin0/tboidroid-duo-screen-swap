@@ -36,4 +36,3 @@ jobs: build: runs-on: ubuntu-latest steps: - name: Checkout repository uses: act
     with:
       name: tboidroid-duo-apk
       path: "**/*.apk"
-
