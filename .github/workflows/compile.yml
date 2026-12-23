@@ -25,7 +25,47 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Check build prerequisites
+      - name: Fetch upstream host and audio sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p src/erofey88
+          gh release download v1.2 \
+            --repo erofey88/isaac-repentance-plus-native-aarch64 \
+            --pattern isaac-repentance-source-v1.2.zip \
+            --dir /tmp
+          unzip -q /tmp/isaac-repentance-source-v1.2.zip -d src/erofey88
+
+          gh api \
+            -H 'Accept: application/vnd.github.raw+json' \
+            repos/caos-obliquo/tboi-recomp/contents/patches/0001-native-steamcm-android-tls.patch \
+            > /tmp/native-steamcm-android-tls.patch
+          patch -d src/erofey88 -p1 < /tmp/native-steamcm-android-tls.patch
+
+          git clone --depth 1 --branch 1.24.3 \
+            https://github.com/kcat/openal-soft.git \
+            /tmp/openal-soft
+
+      - name: Build OpenAL Soft for Android
+        run: |
+          set -euo pipefail
+          cmake -S /tmp/openal-soft -B android/vendor/openal-soft-1.24.3/build-android \
+            -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-30 \
+            -DALSOFT_UTILS=OFF \
+            -DALSOFT_EXAMPLES=OFF \
+            -DALSOFT_TESTS=OFF \
+            -DALSOFT_BACKEND_OPENSL=ON \
+            -DALSOFT_BACKEND_AAUDIO=OFF \
+            -DANDROID_STL=c++_static
+          cmake --build android/vendor/openal-soft-1.24.3/build-android --target OpenAL
+
+      - name: Check remaining build prerequisites
         shell: bash
         run: |
           missing=0
@@ -38,11 +78,11 @@ jobs:
 
           check_path "build/isaac-work/out/browsing-native"
           check_path "build/isaac-work/upstream/output/recomp/lift/gu"
-          check_path "src/erofey88/sources/isaac-switch-native/host"
+          check_path "src/erofey88/sources/isaac-switch-native/host/native"
           check_path "android/vendor/openal-soft-1.24.3/build-android/libopenal.so"
 
           if [ "$missing" -ne 0 ]; then
-            echo "::error::The repository checkout does not contain the prepared upstream build inputs required by android/build_android.py. Run the M2 preparation/build steps locally and publish them as workflow artifacts or repository inputs before compiling."
+            echo "::error::Prepared game lift inputs are unavailable. Re-run the M2 build with isaac-ng.exe and the Repentance+ Steam folder, then publish build/isaac-work as an artifact or add it to the checkout."
             exit 1
           fi
 
@@ -65,6 +105,7 @@ jobs:
 
       - name: Install Android SDK and NDK
         run: |
+          set -euo pipefail
           if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
             mkdir -p "$ANDROID_HOME/cmdline-tools"
             curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o commandlinetools.zip
@@ -91,4 +132,4 @@ jobs:
         with:
           name: compiled-apk
           path: android/out/*.apk
-          if-no-files-found: error
+          if-not-found: error
