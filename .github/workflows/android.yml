@@ -42,23 +42,30 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK & NDK
-        uses: android-actions/setup-android@v3
-
-      - name: Cache Android SDK, NDK & CMake
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
-            ${{ env.ANDROID_HOME }}/cmake/3.22.1
-            ${{ env.ANDROID_HOME }}/build-tools/35.0.0
-            ${{ env.ANDROID_HOME }}/platforms/android-35
-          key: android-sdk-v1-ndk27-cmake322-bt35-p35-${{ hashFiles('**/build.gradle*', '**/gradle.properties', '**/CMakeLists.txt') }}
-
-      - name: Install Android NDK & CMake
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install "ndk;27.0.12077973" "cmake;3.22.1" "build-tools;35.0.0" "platforms;android-35"
+          SDK_ROOT="${ANDROID_HOME:-$HOME/Android/Sdk}"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+
+          if [ ! -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ] && [ ! -x "$SDK_ROOT/cmdline-tools/bin/sdkmanager" ]; then
+            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip
+            unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
+            mv /tmp/cmdtools/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+            rm -rf /tmp/cmdtools /tmp/cmdtools.zip
+          fi
+
+          if [ -d "$SDK_ROOT/cmdline-tools/latest/bin" ]; then
+            CMDLINE_BIN="$SDK_ROOT/cmdline-tools/latest/bin"
+          else
+            CMDLINE_BIN="$SDK_ROOT/cmdline-tools/bin"
+          fi
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$CMDLINE_BIN:$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+
+          yes | "$CMDLINE_BIN/sdkmanager" --licenses >/dev/null || true
+          "$CMDLINE_BIN/sdkmanager" --install "ndk;27.0.12077973" "cmake;3.22.1" "build-tools;35.0.0" "platforms;android-35"
 
       - name: Verify Duo swap-screens files
         run: |
