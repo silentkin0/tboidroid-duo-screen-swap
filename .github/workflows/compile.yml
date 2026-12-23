@@ -15,76 +15,12 @@ jobs:
       BUILD_TOOLS: "35.0.0"
       NDK_VERSION: "27.0.12077973"
       ANDROID_HOME: /home/runner/.sdk
-      ANDROID_NDK: /home/runner/.sdk/ndk/27.0.12077973
-      ANDROID_NDK_HOME: /home/runner/.sdk/ndk/27.0.12077973
-      NDK_HOME: /home/runner/.sdk/ndk/27.0.12077973
       ANDROID_PLATFORM: platforms/android-35
       ANDROID_BUILD_TOOLS: build-tools/35.0.0
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-
-      - name: Fetch upstream host and audio sources
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-
-          mkdir -p src/erofey88
-          gh release download v1.2 \
-            --repo erofey88/isaac-repentance-plus-native-aarch64 \
-            --pattern isaac-repentance-source-v1.2.zip \
-            --dir /tmp
-          unzip -q /tmp/isaac-repentance-source-v1.2.zip -d src/erofey88
-
-          gh api \
-            -H 'Accept: application/vnd.github.raw+json' \
-            repos/caos-obliquo/tboi-recomp/contents/patches/0001-native-steamcm-android-tls.patch \
-            > /tmp/native-steamcm-android-tls.patch
-          patch -d src/erofey88 -p1 < /tmp/native-steamcm-android-tls.patch
-
-          git clone --depth 1 --branch 1.24.3 \
-            https://github.com/kcat/openal-soft.git \
-            /tmp/openal-soft
-
-      - name: Build OpenAL Soft for Android
-        run: |
-          set -euo pipefail
-          cmake -S /tmp/openal-soft -B android/vendor/openal-soft-1.24.3/build-android \
-            -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-30 \
-            -DALSOFT_UTILS=OFF \
-            -DALSOFT_EXAMPLES=OFF \
-            -DALSOFT_TESTS=OFF \
-            -DALSOFT_BACKEND_OPENSL=ON \
-            -DALSOFT_BACKEND_AAUDIO=OFF \
-            -DANDROID_STL=c++_static
-          cmake --build android/vendor/openal-soft-1.24.3/build-android --target OpenAL
-
-      - name: Check remaining build prerequisites
-        shell: bash
-        run: |
-          missing=0
-          check_path() {
-            if [ ! -e "$1" ]; then
-              echo "Missing build prerequisite: $1"
-              missing=1
-            fi
-          }
-
-          check_path "build/isaac-work/out/browsing-native"
-          check_path "build/isaac-work/upstream/output/recomp/lift/gu"
-          check_path "src/erofey88/sources/isaac-switch-native/host/native"
-          check_path "android/vendor/openal-soft-1.24.3/build-android/libopenal.so"
-
-          if [ "$missing" -ne 0 ]; then
-            echo "::error::Prepared game lift inputs are unavailable. Re-run the M2 build with isaac-ng.exe and the Repentance+ Steam folder, then publish build/isaac-work as an artifact or add it to the checkout."
-            exit 1
-          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -123,6 +59,70 @@ jobs:
             "ndk;${NDK_VERSION}"
 
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Fetch upstream host and audio sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p src/erofey88
+          gh release download v1.2 \
+            --repo erofey88/isaac-repentance-plus-native-aarch64 \
+            --pattern isaac-repentance-source-v1.2.zip \
+            --dir /tmp
+          unzip -q /tmp/isaac-repentance-source-v1.2.zip -d src/erofey88
+
+          gh api \
+            -H 'Accept: application/vnd.github.raw+json' \
+            repos/caos-obliquo/tboi-recomp/contents/patches/0001-native-steamcm-android-tls.patch \
+            > /tmp/native-steamcm-android-tls.patch
+          patch -d src/erofey88 -p1 < /tmp/native-steamcm-android-tls.patch
+
+          git clone --depth 1 --branch 1.24.3 \
+            https://github.com/kcat/openal-soft.git \
+            /tmp/openal-soft
+
+      - name: Build OpenAL Soft for Android
+        run: |
+          set -euo pipefail
+          cmake -S /tmp/openal-soft -B android/vendor/openal-soft-1.24.3/build-android \
+            -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-30 \
+            -DALSOFT_UTILS=OFF \
+            -DALSOFT_EXAMPLES=OFF \
+            -DALSOFT_TESTS=OFF \
+            -DALSOFT_BACKEND_OPENSL=ON \
+            -DALSOFT_BACKEND_AAUDIO=OFF \
+            -DANDROID_STL=c++_static
+          cmake --build android/vendor/openal-soft-1.24.3/build-android --target OpenAL
+
+      - name: Check remaining build prerequisites
+        shell: bash
+        run: |
+          missing=0
+          check_path() {
+            if [ ! -e "$1" ]; then
+              echo "Missing build prerequisite: $1"
+              missing=1
+            fi
+          }
+
+          check_path "build/isaac-work/out/browsing-native"
+          check_path "build/isaac-work/upstream/output/recomp/lift/gu"
+          check_path "src/erofey88/sources/isaac-switch-native/host/native"
+          check_path "android/vendor/openal-soft-1.24.3/build-android/libopenal.so"
+
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::Prepared game lift inputs are unavailable. Re-run the M2 build with isaac-ng.exe and the Repentance+ Steam folder, then publish build/isaac-work as an artifact or add it to the checkout."
+            exit 1
+          fi
 
       - name: Compile APK
         run: python3 android/build_android.py
@@ -132,4 +132,4 @@ jobs:
         with:
           name: compiled-apk
           path: android/out/*.apk
-          if-not-found: error
+          if-no-files-found: error
