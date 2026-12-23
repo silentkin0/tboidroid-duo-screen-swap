@@ -14,17 +14,6 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 
-/**
- * Single activity hosting the recompiled Repentance+:
- *   SurfaceView -> native EGL/GLES3 window (libisaac.so)
- *   ControlsView (on top) -> on-screen sticks/buttons + gamepad/keyboard routing
- *
- * The game runs on its own thread (SurfaceHolder callback starts it once);
- * the game files are looked up by the native side in
- * ExternalFilesDir/game and FilesDir/game:
- *     game/isaac.segs.bin
- *     game/guest/resources/...
- */
 public class IsaacActivity extends Activity {
     private SurfaceView surfaceView;
     private ControlsView controls;
@@ -46,7 +35,6 @@ public class IsaacActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                 | WindowManager.LayoutParams.FLAG_FULLSCREEN);
 
-        // the whole screen, camera and all: the picture in the middle of it and not beside
         WindowManager.LayoutParams wide = getWindow().getAttributes();
         wide.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         getWindow().setAttributes(wide);
@@ -56,7 +44,7 @@ public class IsaacActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         controls = new ControlsView(this);
         controls.setPicture(surfaceView);
-        controls.setDefaultFocusHighlightEnabled(false);      // Android's own focus frame, round the whole picture
+        controls.setDefaultFocusHighlightEnabled(false);
         final android.content.SharedPreferences prefs = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
         controls.setTouchMode(prefs.getInt(Launcher.PREF_TOUCH, Launcher.TOUCH_AUTO));
         NativeBridge.setSharp(prefs.getBoolean(Launcher.PREF_SHARP, false));
@@ -65,8 +53,7 @@ public class IsaacActivity extends Activity {
         root.addView(controls, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
-        DuoPanel.installScript(this);   // Isaac Duo: the second screen's data source
-        // WindowInsetsController needs the DecorView installed by setContentView.
+        DuoPanel.installScript(this);
         hideSystemBars();
 
         surfaceView.getHolder().addCallback(new SurfaceHolder.Callback() {
@@ -149,22 +136,21 @@ public class IsaacActivity extends Activity {
         showPanel();
     }
 
-    /** Isaac Duo: back to the start menu, from the title page: the game ends (its saves are already on disk). */
     void openMenu() {
         over = true;
         startActivity(Launcher.menuIntent(this));
     }
 
-    // ---- Isaac Duo: the second screen (optional: without one, none of this does anything) ----
-
     private void showPanel() {
         if (!wantPanel || (panel != null && panel.isShowing())) return;
         try {
-            android.view.Display d = DuoPanel.findSecondDisplay(this);
+            android.view.Display currentDisplay = null;
+            if (Build.VERSION.SDK_INT >= 30) {
+                try { currentDisplay = getDisplay(); } catch (UnsupportedOperationException ignored) { }
+            }
+            android.view.Display d = DuoPanel.findOtherDisplay(this, currentDisplay);
             if (d == null) return;
             panel = new DuoPanel(this, d);
-            // While it is up it shows coins, bombs and keys, so the top HUD leaves them out; back if it goes away
-            // (screen unplugged, app closed): with a single screen the game's HUD is untouched.
             panel.setOnDismissListener(x -> NativeBridge.setPanelShown(false));
             panel.show();
             NativeBridge.setPanelShown(true);
@@ -179,7 +165,6 @@ public class IsaacActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
-        // Asleep it stays, ready for waking up; if you go somewhere else, the other display goes back to what it had.
         if (getSystemService(android.os.PowerManager.class).isInteractive()) PanelBack.close();
     }
 
@@ -188,7 +173,6 @@ public class IsaacActivity extends Activity {
         PanelBack.close();
         if (panel != null) { try { panel.dismiss(); } catch (Throwable ignored) { } panel = null; }
         super.onDestroy();
-        // The game keeps its state for as long as its process lives: the next time has to start in a new one.
         if (over) new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 300);
     }
 

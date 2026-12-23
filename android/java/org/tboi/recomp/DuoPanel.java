@@ -34,7 +34,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Isaac Duo: the second screen. A Presentation on the other display (the AYN Thor's lower screen)
+ * Isaac Duo: the second screen. A Presentation on the other display
  * holding a WebView page (assets/panel) that draws with the game's own art, read from the player's
  * game files by GameArchive. What it shows comes from the game itself: a snapshot that the game's
  * Lua API returns between frames (native_lua_state_duo.c, assets/panel/snapshot.lua).
@@ -46,7 +46,7 @@ final class DuoPanel extends Presentation {
     private static final String HOST = "https://isaacduo.local/";
 
     private final IsaacActivity act;
-    private static String startLang;                    // the game reads it once, at start
+    private static String startLang; // the game reads it once, at start
     private final Handler ui = new Handler(Looper.getMainLooper());
     private WebView web;
     private boolean ready, running;
@@ -71,11 +71,21 @@ final class DuoPanel extends Presentation {
 
     /** The display to draw on: a presentation display, else any that is not the main one. */
     static Display findSecondDisplay(Context ctx) {
+        return findOtherDisplay(ctx, null);
+    }
+
+    /** Any display other than {@code exclude} (defaults to {@link Display#DEFAULT_DISPLAY}). */
+    static Display findOtherDisplay(Context ctx, Display exclude) {
         DisplayManager dm = (DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
         if (dm == null) return null;
+        int excludeId = exclude != null ? exclude.getDisplayId() : Display.DEFAULT_DISPLAY;
         Display[] ds = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
-        if (ds.length > 0) return ds[0];
-        for (Display d : dm.getDisplays()) if (d.getDisplayId() != Display.DEFAULT_DISPLAY) return d;
+        for (Display d : ds) {
+            if (d.getDisplayId() != excludeId) return d;
+        }
+        for (Display d : dm.getDisplays()) {
+            if (d.getDisplayId() != excludeId) return d;
+        }
         return null;
     }
 
@@ -163,8 +173,6 @@ final class DuoPanel extends Presentation {
         super.onStop();
     }
 
-    // ---- page files: the panel from the app, the art from the player's game ------------------
-
     private WebResourceResponse serve(String url) {
         if (!url.startsWith(HOST)) return notFound();
         String path = url.substring(HOST.length());
@@ -177,7 +185,7 @@ final class DuoPanel extends Presentation {
                 InputStream in = getContext().getAssets().open(path);
                 return response(mime(path), in);
             }
-            if (path.startsWith("mods/")) {             // a mod's files: from the APK if it brings it, else the player's
+            if (path.startsWith("mods/")) {
                 if (path.contains("..")) return notFound();
                 InputStream in;
                 try { in = getContext().getAssets().open(path); }
@@ -233,8 +241,6 @@ final class DuoPanel extends Presentation {
         return "application/octet-stream";
     }
 
-    // ---- loop: game state -> page ----------------------------------------------------------------
-
     private final int[] gs = new int[20];
 
     private void frame() {
@@ -262,18 +268,13 @@ final class DuoPanel extends Presentation {
         }
     }
 
-    // ---- what the page can ask for -----------------------------------------------------------------
-
     private final class Bridge {
-        /** Presses a game key for a moment: the same keys the game's keyboard controls use. */
         @JavascriptInterface public void press(String k) {
             final int code = keyFor(k);
             final int[] pad = padFor(k);
             if (code == 0 && pad == null) return;
             Log.i(TAG, "press " + k);
             ui.post(() -> {
-                // As a controller button (the game ties a player who joined with a controller to it and ignores the
-                // keyboard), and as the key, for a player on the keyboard. Held over several frames so the game sees it.
                 if (pad != null) NativeBridge.panelPad(pad[0], pad[1], pad[2]);
                 if (code != 0) NativeBridge.keyEvent(code, 1);
                 ui.postDelayed(() -> {
@@ -290,18 +291,14 @@ final class DuoPanel extends Presentation {
             });
         }
 
-        /** The language the game started in. */
         @JavascriptInterface public String lang() { return startLang; }
 
-        /** The start menu, from the title page only: in a run it would end it. */
         @JavascriptInterface public void menu() {
             ui.post(() -> { if (lastMode == 0) act.openMenu(); });
         }
 
-        /** Something of Isaac's to know all about ("c118"); "" for nothing. The answer comes in the snapshot. */
         @JavascriptInterface public void ask(String what) { NativeBridge.panelAsk(what); }
 
-        /** A save slot's file of progress (persistentgamedataN.dat), in base64, or "" if there is none. Read only. */
         @JavascriptInterface public String save(int slot) {
             java.io.File f = Files.save(getContext(), slot);
             if (slot < 1 || slot > 3 || !f.isFile() || f.length() > 1 << 20) return "";
@@ -309,13 +306,11 @@ final class DuoPanel extends Presentation {
             catch (IOException e) { return ""; }
         }
 
-        /** Is there a run in progress in a slot? */
         @JavascriptInterface public boolean running(int slot) {
             java.io.File f = Files.run(getContext(), slot);
             return slot >= 1 && slot <= 3 && f.isFile() && f.length() > 0;
         }
 
-        /** Which player to show (Jacob or Esau, co-op). */
         @JavascriptInterface public void player(int i) { NativeBridge.panelPlayer(i); }
 
         @JavascriptInterface public void log(String m) { Log.i(TAG, "page: " + m); }
@@ -328,25 +323,23 @@ final class DuoPanel extends Presentation {
         switch (k) {
             case "active": return KeyEvent.KEYCODE_SPACE;
             case "pocket": return KeyEvent.KEYCODE_Q;
-            case "drop":   return KeyEvent.KEYCODE_CTRL_LEFT;
-            case "bomb":   return KeyEvent.KEYCODE_E;
-            case "map":    return KeyEvent.KEYCODE_TAB;
-            case "pause":  return KeyEvent.KEYCODE_ESCAPE;
+            case "drop": return KeyEvent.KEYCODE_CTRL_LEFT;
+            case "bomb": return KeyEvent.KEYCODE_E;
+            case "map": return KeyEvent.KEYCODE_TAB;
+            case "pause": return KeyEvent.KEYCODE_ESCAPE;
             default: return 0;
         }
     }
 
-    /* The game's default controller bindings, as its own tutorial floor draws them (controls_buttons.anm2): bomb LB,
-     * active item LT; pill/card RB (checked on the device: a pill was taken). XInput bits as in ControlsView. {buttons, left trigger, right trigger} */
     private static int[] padFor(String k) {
         switch (k) {
             case "active": return new int[] { 0, 255, 0 };
             case "pocket": return new int[] { 0x0200, 0, 0 };
-            case "bomb":   return new int[] { 0x0100, 0, 0 };
-            case "drop":   return new int[] { 0, 0, 255 };
-            case "map":    return new int[] { 0x0020, 0, 0 };
-            case "pause":  return new int[] { 0x0010, 0, 0 };
-            default:       return null;
+            case "bomb": return new int[] { 0x0100, 0, 0 };
+            case "drop": return new int[] { 0, 0, 255 };
+            case "map": return new int[] { 0x0020, 0, 0 };
+            case "pause": return new int[] { 0x0010, 0, 0 };
+            default: return null;
         }
     }
 }

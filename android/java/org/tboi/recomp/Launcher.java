@@ -56,24 +56,17 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * TboiDroid Duo's start menu, drawn as the console it is for. On the left, the mark (a droid made of two screens, crying
- * from one onto the other) and Play; on the right, a screen with the choices. The few that matter before playing come
- * first (language, second screen, mods, skipping this menu); the rest is one page further. The menu speaks the language
- * chosen for the game and works whole with a controller.
- */
 public final class Launcher extends Activity {
     static final String PREFS = "isaacduo";
-    static final String PREF_PANEL = "second_screen", PREF_SKIP = "skip_menu", PREF_SHARP = "sharp",
+    static final String PREF_PANEL = "second_screen", PREF_SWAP_SCREENS = "swap_screens",
+            PREF_SKIP = "skip_menu", PREF_SHARP = "sharp",
             PREF_TOUCH = "touch_buttons", PREF_SAVE_LEAVE = "save_on_leave", PREF_PLAYED = "played_at";
     static final int TOUCH_AUTO = 0, TOUCH_ALWAYS = 1, TOUCH_NEVER = 2;
-    /** The long-press shortcut "Options": always shows the menu. */
     static final String ACTION_OPTIONS = "io.github.espi0207.tboidroidduo.OPTIONS";
 
     private static final int PICK_GAME = 1, PICK_MOD = 2, PICK_SAVE_IN = 3, PICK_SAVE_OUT = 4, PICK_LOG = 5;
     private static final int MAIN = 0, LANGUAGE = 1, MODS = 2, MORE = 3, TOGETHER = 4;
 
-    // the console's case, its screens, its coral shell, the light of its eyes and its tears
     private static final int CASE = 0xFF33283A, DROP = 0xFF3D3146, SCREEN_TOP = 0xFF231829, SCREEN_LOW = 0xFF150D1A,
             BEZEL = 0xFF4E3B53, LINE = 0xFF3B2C41, KEY = 0xFF4A3850, KEY_LIT = 0xFF6D5571, SHELL = 0xFFE8705A, SHELL_LOW = 0xFFC9523F,
             LIGHT = 0xFFFFE2B0, TEAR = 0xFF6CC5E8, CHALK = 0xFFF6EDE4, DUST = 0xFFC3AFC1, INK = 0xFF231629, ALERT = 0xFFFFA58F;
@@ -83,7 +76,7 @@ public final class Launcher extends Activity {
     private ProgressBar bar;
     private ScrollView pages;
     private int page = MAIN, exportSlot = 1;
-    private static boolean busy;                    // a copy is going on (it outlives a rotation or a language change)
+    private static boolean busy;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
@@ -99,7 +92,6 @@ public final class Launcher extends Activity {
         super.onCreate(b);
         publishShortcut();
         if (b != null) exportSlot = b.getInt("slot", 1);
-        // opened again from the home screen with the game running above it in the same task: the game shows
         if (!isTaskRoot() && Intent.ACTION_MAIN.equals(getIntent().getAction()) && getIntent().hasCategory(Intent.CATEGORY_LAUNCHER)) {
             finish();
             return;
@@ -108,15 +100,13 @@ public final class Launcher extends Activity {
             opening();
             return;
         }
-        // the mods the port brings are there to be seen before the first game
         if (Files.installed(this)) BundledMods.setUp(getAssets(), Files.root(this));
 
         plain = Typeface.createFromAsset(getAssets(), "fonts/NationalPark-Regular.ttf");
         bold = Typeface.createFromAsset(getAssets(), "fonts/NationalPark-Bold.ttf");
 
-        // the background beside the camera too; what is in front keeps away from it (the padding below)
-        android.view.WindowManager.LayoutParams wide = getWindow().getAttributes();
-        wide.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        WindowManager.LayoutParams wide = getWindow().getAttributes();
+        wide.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         getWindow().setAttributes(wide);
         getWindow().setDecorFitsSystemWindows(false);
         LinearLayout root = new LinearLayout(this);
@@ -147,7 +137,6 @@ public final class Launcher extends Activity {
         show(b == null ? MAIN : b.getInt("page", MAIN));
         refresh();
         if (play.isEnabled()) play.requestFocus();
-        // a new version of the app, or files put here by hand: the game is translated again, once
         if (Files.installed(this) && !GameCode.ready(this)) work(this::prepare);
     }
 
@@ -174,12 +163,9 @@ public final class Launcher extends Activity {
         if (page != MAIN) show(MAIN); else super.onBackPressed();
     }
 
-    // ---- opening straight into the game: a moment to change your mind -----------------------------------------------
-
     private boolean opening;
     private final Runnable go = () -> { opening = false; startGame(); finish(); };
 
-    /** With "Open the game directly" on, the mark shows for a moment, and a touch or a button brings the menu back. */
     private void opening() {
         opening = true;
         plain = Typeface.createFromAsset(getAssets(), "fonts/NationalPark-Regular.ttf");
@@ -211,7 +197,6 @@ public final class Launcher extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
-        // a new press only: the button that opened the app may still be going up
         if (opening) { if (e.getAction() == android.view.KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) toMenu(); return true; }
         return super.dispatchKeyEvent(e);
     }
@@ -223,18 +208,14 @@ public final class Launcher extends Activity {
 
     @Override protected void onStop() {
         super.onStop();
-        if (opening) { opening = false; ui.removeCallbacks(go); finish(); }       // gone elsewhere meanwhile: no game popping up later
+        if (opening) { opening = false; ui.removeCallbacks(go); finish(); }
     }
 
-    /** From the game's title page on the lower screen: ends the game and shows this menu. */
     static Intent menuIntent(Context c) {
         return new Intent(ACTION_OPTIONS).setClass(c, Launcher.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
     }
 
-    // ---- left: the mark and Play ---------------------------------------------------------------------
-
     private ImageView mark;
-    /** A phone lying down: Play has to fit. */
     private boolean low() { return getResources().getConfiguration().screenHeightDp < 420; }
     private View left(boolean open) {
         boolean low = low();
@@ -246,13 +227,12 @@ public final class Launcher extends Activity {
         mark.setImageResource(R.drawable.marca_anim);
         mark.setScaleType(ImageView.ScaleType.FIT_START);
         col.addView(mark, new LinearLayout.LayoutParams(dp(low ? 62 : 86), dp(low ? 78 : 108)));
-        // the tears fall once, when the menu opens
         if (open && ValueAnimator.areAnimatorsEnabled() && mark.getDrawable() instanceof Animatable)
             mark.post(((Animatable) mark.getDrawable())::start);
 
         TextView title = text(getString(R.string.app_name), 40, bold, CHALK);
         title.setMaxLines(1);
-        title.setAutoSizeTextTypeUniformWithConfiguration(24, low ? 40 : 48, 1, TypedValue.COMPLEX_UNIT_SP);     // one line, as big as fits
+        title.setAutoSizeTextTypeUniformWithConfiguration(24, low ? 40 : 48, 1, TypedValue.COMPLEX_UNIT_SP);
         title.setGravity(Gravity.CENTER_VERTICAL);
         title.setIncludeFontPadding(false);
         title.setLetterSpacing(-0.02f);
@@ -296,7 +276,6 @@ public final class Launcher extends Activity {
         return sv;
     }
 
-    /** Under Play: only problems and the result of what was just done. */
     private void say(String m, boolean alert) {
         status.setText(m);
         status.setTextColor(alert ? ALERT : DUST);
@@ -309,20 +288,32 @@ public final class Launcher extends Activity {
         play.setFocusable(ok);
         play.setAlpha(ok && !busy ? 1f : 0.4f);
         importBtn.setVisibility(ok || busy ? View.GONE : View.VISIBLE);
-        mark.setVisibility(importBtn.getVisibility() == View.VISIBLE && low() ? View.GONE : View.VISIBLE);       // that button matters more
+        mark.setVisibility(importBtn.getVisibility() == View.VISIBLE && low() ? View.GONE : View.VISIBLE);
         if (!ok) { say(getString(R.string.no_data), true); return; }
-        // crash.txt is written when the game falls over; newer than the last start, it is news
         long at = prefs().getLong(PREF_PLAYED, 0);
         File crash = Files.crashFile(this);
         if (at > 0 && crash.isFile() && crash.length() > 0 && crash.lastModified() > at) say(getString(R.string.crash), true);
     }
 
     private void startGame() {
-        prefs().edit().putLong(PREF_PLAYED, System.currentTimeMillis()).commit();       // the game's process reads them from disk
-        startActivity(new Intent(this, IsaacActivity.class));
+        prefs().edit().putLong(PREF_PLAYED, System.currentTimeMillis()).commit();
+        Intent intent = new Intent(this, IsaacActivity.class);
+        if (prefs().getBoolean(PREF_SWAP_SCREENS, false) && android.os.Build.VERSION.SDK_INT >= 26) {
+            android.view.Display current = null;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                try { current = getDisplay(); } catch (UnsupportedOperationException ignored) { }
+            }
+            android.view.Display other = DuoPanel.findOtherDisplay(this, current);
+            if (other != null) {
+                Bundle opts = android.app.ActivityOptions.makeBasic()
+                        .setLaunchDisplayId(other.getDisplayId())
+                        .toBundle();
+                startActivity(intent, opts);
+                return;
+            }
+        }
+        startActivity(intent);
     }
-
-    // ---- right: the pages ---------------------------------------------------------------------------------
 
     private void show(int which) {
         int from = page;
@@ -332,7 +323,7 @@ public final class Launcher extends Activity {
         pages.addView(p);
         pages.scrollTo(0, 0);
         if (which != MAIN) p.getChildAt(0).requestFocus();
-        else if (from != MAIN) { View row = p.findViewWithTag(from); if (row != null) row.requestFocus(); }     // back where it was opened from
+        else if (from != MAIN) { View row = p.findViewWithTag(from); if (row != null) row.requestFocus(); }
     }
 
     private LinearLayout mainPage() {
@@ -343,6 +334,12 @@ public final class Launcher extends Activity {
         boolean second = DuoPanel.findSecondDisplay(this) != null;
         p.addView(toggle(getString(R.string.row_panel), getString(second ? R.string.row_panel_help : R.string.row_panel_none),
                 second && prefs().getBoolean(PREF_PANEL, true), second, on -> keep(PREF_PANEL, on)));
+        p.addView(line());
+        boolean swap = prefs().getBoolean(PREF_SWAP_SCREENS, false);
+        p.addView(toggle("Inverser les écrans",
+                second ? (swap ? "Jeu sur l'écran secondaire, panneau sur le principal" : "Jeu sur le principal, panneau sur l'écran secondaire")
+                        : "Nécessite un second écran",
+                second && swap, second, on -> { keep(PREF_SWAP_SCREENS, on); show(MAIN); }));
         p.addView(line());
         p.addView(tag(row(getString(R.string.row_together), getString(R.string.row_together_help), arrow(0), v -> show(TOGETHER)), TOGETHER));
         p.addView(line());
@@ -359,7 +356,6 @@ public final class Launcher extends Activity {
     }
 
     private static View tag(View v, int page) { v.setTag(page); return v; }
-
     private void keep(String pref, boolean on) { prefs().edit().putBoolean(pref, on).apply(); }
 
     private LinearLayout languagePage() {
@@ -371,7 +367,7 @@ public final class Launcher extends Activity {
             RadioButton dot = dot(code.equals(now));
             LinearLayout r = row(GameLanguage.name(code), there ? null : getString(R.string.lang_missing), dot, !there ? null : v -> {
                 GameLanguage.choose(this, code);
-                recreate();                                     // the menu changes language too
+                recreate();
             });
             if (!there) r.setAlpha(0.5f);
             p.addView(r);
@@ -427,7 +423,7 @@ public final class Launcher extends Activity {
     private void askFriend() {
         android.widget.EditText code = field(getString(R.string.tog_friend_code), null, CODES, 12), name = field(getString(R.string.tog_friend_name), null, WORDS, 24);
         AlertDialog d = ask(R.string.tog_add, code, name).setPositiveButton(R.string.save, null).show();
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {         // it stays open until the code is good
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String c = Together.readCode(code.getText().toString());
             if (c == null || c.equals(Together.code(this))) { code.setError(getString(c == null ? R.string.tog_code_bad : R.string.tog_code_own)); code.requestFocus(); return; }
             String n = name.getText().toString().trim();
@@ -514,8 +510,6 @@ public final class Launcher extends Activity {
         catch (PackageManager.NameNotFoundException e) { return "?"; }
     }
 
-    // ---- files, saves and the log ------------------------------------------------------------------------------
-
     private interface Work { Files.Result run(Files.Progress p); }
 
     private void work(Work w) {
@@ -553,17 +547,9 @@ public final class Launcher extends Activity {
     }
 
     private void pickFolder(int what) { if (!busy) pick(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), what); }
-
-    private void pickFile() {
-        pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_SAVE_IN);
-    }
-
+    private void pickFile() { pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_SAVE_IN); }
     private interface Slot { void picked(int slot); }
-
-    private void askSlot(String title, String[] items, Slot then) {
-        new AlertDialog.Builder(this).setTitle(title).setItems(items, (d, i) -> then.picked(i + 1)).setNegativeButton(R.string.cancel, null).show();
-    }
-
+    private void askSlot(String title, String[] items, Slot then) { new AlertDialog.Builder(this).setTitle(title).setItems(items, (d, i) -> then.picked(i + 1)).setNegativeButton(R.string.cancel, null).show(); }
     private String[] slots() { return new String[] { Files.describe(this, 1), Files.describe(this, 2), Files.describe(this, 3) }; }
 
     private void askExport() {
@@ -586,10 +572,7 @@ public final class Launcher extends Activity {
         askSlot(getString(R.string.dlg_restore), names.toArray(new String[0]), i -> done(Files.restoreRun(this, there.get(i - 1))));
     }
 
-    private void done(Files.Result r) {
-        show(page);
-        say(r.message, !r.ok);
-    }
+    private void done(Files.Result r) { show(page); say(r.message, !r.ok); }
 
     private void copyLog() {
         ClipboardManager cm = getSystemService(ClipboardManager.class);
@@ -626,7 +609,7 @@ public final class Launcher extends Activity {
                 String name = Files.name(getContentResolver(), u);
                 String[] s = slots();
                 int guess = Files.guessSlot(name);
-                s[guess - 1] += "  \u2190";
+                s[guess - 1] += " \u2190";
                 askSlot(getString(R.string.dlg_import, name), s, i -> done(Files.importSave(this, u, i)));
                 break;
             }
@@ -636,8 +619,6 @@ public final class Launcher extends Activity {
         }
     }
 
-    /** The long-press "Options", for when the icon opens the game straight away. Published here, not in a resource: a
-     *  static shortcut has to name the app's id, and it is not the one in the manifest (it is renamed when packaging). */
     private void publishShortcut() {
         try {
             ShortcutManager sm = getSystemService(ShortcutManager.class);
@@ -645,21 +626,14 @@ public final class Launcher extends Activity {
                     .setShortLabel(getString(R.string.shortcut_options)).setLongLabel(getString(R.string.shortcut_options_long))
                     .setIcon(Icon.createWithResource(this, R.mipmap.ic_launcher))
                     .setIntent(menuIntent(this)).build()));
-        } catch (RuntimeException ignored) { }      // a home screen without shortcuts, or too many at once: nothing is lost
+        } catch (RuntimeException ignored) { }
     }
-
-    // ---- pieces ------------------------------------------------------------------------------------------------
 
     private interface Flip { void set(boolean on); }
     private interface Pick { void set(int i); }
 
-    private LinearLayout column() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        return l;
-    }
+    private LinearLayout column() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
 
-    /** A page with its name on top; the name goes back. */
     private LinearLayout subPage(int title) {
         LinearLayout p = column(), back = new LinearLayout(this);
         p.setPadding(0, dp(6), 0, dp(18));
@@ -739,12 +713,7 @@ public final class Launcher extends Activity {
         return l;
     }
 
-    private ImageView arrow(int turn) {
-        ImageView i = new ImageView(this);
-        i.setImageResource(R.drawable.ic_flecha);
-        i.setRotation(turn);
-        return i;
-    }
+    private ImageView arrow(int turn) { ImageView i = new ImageView(this); i.setImageResource(R.drawable.ic_flecha); i.setRotation(turn); return i; }
 
     private View line() {
         View v = new View(this);
@@ -755,19 +724,8 @@ public final class Launcher extends Activity {
         return v;
     }
 
-    private TextView heading(int s) {
-        TextView t = text(getString(s), 19, bold, LIGHT);
-        t.setPadding(dp(14), dp(24), dp(14), dp(2));
-        t.setAccessibilityHeading(true);
-        return t;
-    }
-
-    private TextView note(String s) {
-        TextView t = text(s, 13.5f, plain, DUST);
-        t.setLineSpacing(0, 1.12f);
-        t.setPadding(dp(14), dp(6), dp(14), dp(6));
-        return t;
-    }
+    private TextView heading(int s) { TextView t = text(getString(s), 19, bold, LIGHT); t.setPadding(dp(14), dp(24), dp(14), dp(2)); t.setAccessibilityHeading(true); return t; }
+    private TextView note(String s) { TextView t = text(s, 13.5f, plain, DUST); t.setLineSpacing(0, 1.12f); t.setPadding(dp(14), dp(6), dp(14), dp(6)); return t; }
 
     private TextView button(int label, View.OnClickListener click) {
         TextView t = text(getString(label), 15, bold, CHALK);
@@ -795,14 +753,7 @@ public final class Launcher extends Activity {
         return l;
     }
 
-    private TextView text(String s, float sp, Typeface tf, int color) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        t.setTypeface(tf);
-        t.setTextColor(color);
-        return t;
-    }
+    private TextView text(String s, float sp, Typeface tf, int color) { TextView t = new TextView(this); t.setText(s); t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp); t.setTypeface(tf); t.setTextColor(color); return t; }
 
     private GradientDrawable shape(int fill, int stroke, int width) {
         GradientDrawable g = new GradientDrawable();
@@ -832,7 +783,6 @@ public final class Launcher extends Activity {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    /** The case: plain, with a few tears going down its margins, where there are no words. */
     private final class Shell extends Drawn {
         private final android.graphics.Path drop = new android.graphics.Path();
         @Override public void draw(Canvas c) {
@@ -854,7 +804,6 @@ public final class Launcher extends Activity {
         }
     }
 
-    /** The screen the choices are on. */
     private final class Glass extends Drawn {
         @Override public void draw(Canvas c) {
             Rect b = getBounds();
@@ -864,7 +813,6 @@ public final class Launcher extends Activity {
         @Override public void getOutline(android.graphics.Outline o) { o.setRoundRect(getBounds(), dp(12)); }
     }
 
-    /** Play is a key of the console's coral shell. */
     private final class Key extends Drawn {
         private final int color, ring;
         Key(int color, int ring) { this.color = color; this.ring = ring; }
