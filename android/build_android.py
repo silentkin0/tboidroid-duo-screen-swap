@@ -35,7 +35,7 @@ AND = Path(__file__).resolve().parent
 ROOT = AND.parent
 NDK = Path(os.environ.get("ANDROID_NDK", str(Path.home() / "Android/ndk/29.0.14206865")))
 SDK = Path(os.environ.get("ANDROID_HOME", str(Path.home() / "Android")))
-API = 34
+API = 30          # the minSdkVersion: what a newer Android brings must not compile, or the library will not load on this one
 CC = NDK / "toolchains/llvm/prebuilt/linux-x86_64/bin" / f"aarch64-linux-android{API}-clang"
 ANDROID_JAR = SDK / os.environ.get("ANDROID_PLATFORM", "platforms/android-37.0") / "android.jar"
 BUILD_TOOLS = SDK / os.environ.get("ANDROID_BUILD_TOOLS", "build-tools/37.0.0")
@@ -75,7 +75,7 @@ INC = (["-I", str(AND / "jit")] if JIT else []) + ["-I", str(AND),
        "-I", str(LUA),
        "-I", str(OPENAL_DIR / "include")]
 
-HOST_FLAGS = ["-std=gnu11", "-O2", "-ffp-contract=off", "-fPIC", "-DNDEBUG", "-DISAAC_NATIVE_GL=1",
+HOST_FLAGS = ["-include", str(AND / "duo_backtrace.h"), "-std=gnu11", "-O2", "-ffp-contract=off", "-fPIC", "-DNDEBUG", "-DISAAC_NATIVE_GL=1",
               "-DISAAC_NO_STEAM=1", "-D_REENTRANT", "-D_GNU_SOURCE",
               "-Wall", "-Wno-unused-parameter", "-Wno-unused-function"] + COMMON + INC
 # Steam Cloud transport (CM websocket + sync engine): same flags, but without
@@ -373,7 +373,7 @@ def main() -> int:
               AND / "android_steam_jni.c", AND / "android_isaac_gaps.c")[:5 if JIT else 6]:
         units.append((s, HOST_FLAGS, "android_"))
     if JIT:
-        units += [(AND / n, HOST_FLAGS, "android_") for n in ("duo_net.c", "duo_co.c")]
+        units += [(AND / n, HOST_FLAGS, "android_") for n in ("duo_net.c", "duo_co.c", "duo_backtrace.c")]
         units += [(s, LIBM_FLAGS, "libm_") for s in sorted((AND / "libm").glob("*.c"))]
 
     if args.only:

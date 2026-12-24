@@ -5,6 +5,7 @@ logs/
 .venv/
 .podman/
 src/
+!translator/src/
 tools/steamless/
 android/build/
 android/build-jit/

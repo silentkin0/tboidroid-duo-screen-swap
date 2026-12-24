@@ -2,6 +2,12 @@
 
 What changed in tboi-recomp, before this project, is in [docs/tboi-recomp-changelog.md](docs/tboi-recomp-changelog.md).
 
+## 0.2.1
+
+- **Android 11, 12 and 12L:** the game could not be prepared after importing it ("The game could not be prepared"), whatever
+  the files were. The app asked for something Android only has from 13 on. Fixed.
+- The source of the translator (`translator/src`) was missing from the repository. It is there now.
+
 ## 0.2.0
 
 - **Play together**, up to four, from the game's own Online menu, without Steam:

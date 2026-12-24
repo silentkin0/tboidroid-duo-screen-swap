@@ -5,13 +5,13 @@
 # and the panel. Needs a JDK and the Android SDK:
 #   ANDROID_HOME        the SDK, with platforms/android-35 and build-tools/35.0.0
 #   KEYSTORE, KEYPASS   the signing key, and a file with its password (left out: a key made for the occasion)
-#   VERSION, CODE       0.2.0 and 2 if left out
+#   VERSION, CODE       0.2.1 and 3 if left out
 # --local  also brings what is in android/assets-local: mods that may not be shared
 # --debug  android:debuggable, and with it files/dev.lua (DuoPanel.devScript)
 set -euo pipefail
 A=$(cd "$(dirname "$0")" && pwd); LOCAL=; DEBUG=; ID=io.github.espi0207.tboidroidduo
 while [ $# -gt 1 ]; do case $1 in --local) LOCAL=1;; --debug) DEBUG=1;; --id) ID=$2; shift;; *) echo "what is $1?" >&2; exit 2;; esac; shift; done
-OUT=$(realpath -m "$1"); V=${VERSION:-0.2.0}; C=${CODE:-2}
+OUT=$(realpath -m "$1"); V=${VERSION:-0.2.1}; C=${CODE:-3}
 J=$ANDROID_HOME/platforms/android-35/android.jar; B=$ANDROID_HOME/build-tools/35.0.0
 AL=${OPENAL:-$A/vendor/openal-soft-1.24.3/build-android/libopenal.so}
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; cd "$T"; mkdir cls dex gen
