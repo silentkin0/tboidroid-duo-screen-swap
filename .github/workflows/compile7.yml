@@ -1,0 +1,141 @@
+name: Build APK
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - "feat/**"
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Type de build (debug ou release)"
+        required: false
+        default: "debug"
+        type: choice
+        options:
+          - debug
+          - release
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_SDK_ROOT: /home/runner/Android/Sdk
+      ANDROID_HOME: /home/runner/Android/Sdk
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Gradle wrapper & dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Cache Android SDK, NDK & CMake
+        id: cache-android-sdk
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/cmdline-tools
+            ${{ env.ANDROID_HOME }}/platforms/android-35${{ env.ANDROID_HOME }}/build-tools/35.0.0
+            ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+            ${{ env.ANDROID_HOME }}/cmake/3.22.1
+          key: android-sdk-v1-p35-bt35-ndk27-cmake322-${{ hashFiles('**/build.gradle*', '**/gradle.properties', '**/CMakeLists.txt') }}
+          restore-keys: |
+            android-sdk-v1-p35-bt35-ndk27-cmake322-
+
+      - name: Set up Android SDK & NDK
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME}"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+
+          if [ ! -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip
+            unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
+            mv /tmp/cmdtools/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+            rm -rf /tmp/cmdtools /tmp/cmdtools.zip
+          fi
+
+          CMDLINE_BIN="$SDK_ROOT/cmdline-tools/latest/bin"
+          echo "$CMDLINE_BIN:$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+
+          yes | "$CMDLINE_BIN/sdkmanager" --licenses >/dev/null || true
+          if [ ! -d "$SDK_ROOT/ndk/27.0.12077973" ] \vert{}\vert{} [ ! -d "$SDK_ROOT/cmake/3.22.1" ] || [ ! -d "$SDK_ROOT/platforms/android-35" ] \vert{}\vert{} [ ! -d "$SDK_ROOT/build-tools/35.0.0" ]; then
+            "$CMDLINE_BIN/sdkmanager" --install "ndk;27.0.12077973" "cmake;3.22.1" "build-tools;35.0.0" "platforms;android-35"
+          fi
+
+      - name: Cache native dependencies (OpenAL Soft & Lua)
+        id: cache-native-deps
+        uses: actions/cache@v4
+        with:
+          path: |
+            android/vendor/openal-soft-1.24.3/include
+            android/vendor/openal-soft-1.24.3/build-android/libopenal.so
+            build/isaac-work/out/browsing-native/lua-5.3.3
+          key: native-deps-${{ runner.os }}-openal-1.24.3-lua-5.3.3
+
+      - name: Fetch & build OpenAL Soft 1.24.3 (GitHub)
+        if: steps.cache-native-deps.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p android/vendor
+          rm -rf android/vendor/openal-soft-1.24.3
+          git clone --depth 1 --branch 1.24.3 https://github.com/kcat/openal-soft.git android/vendor/openal-soft-1.24.3
+
+          CMAKE_BIN="$ANDROID_HOME/cmake/3.22.1/bin/cmake"
+          "$CMAKE_BIN" -S android/vendor/openal-soft-1.24.3 \
+            -B android/vendor/openal-soft-1.24.3/build-android \
+            -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/27.0.12077973/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-34 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DALSOFT_UTILS=OFF \
+            -DALSOFT_EXAMPLES=OFF \
+            -DALSOFT_TESTS=OFF
+          "$CMAKE_BIN" --build android/vendor/openal-soft-1.24.3/build-android --target OpenAL
+
+      - name: Fetch Lua 5.3.3 (lua.org)
+        if: steps.cache-native-deps.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          DEST="build/isaac-work/out/browsing-native"
+          mkdir -p "$DEST"
+          rm -rf /tmp/lua-extract "$DEST/lua-5.3.3"
+          mkdir -p /tmp/lua-extract "$DEST/lua-5.3.3"
+
+          curl -fsSL https://www.lua.org/ftp/lua-5.3.3.tar.gz -o /tmp/lua-5.3.3.tar.gz
+          tar -xzf /tmp/lua-5.3.3.tar.gz -C /tmp/lua-extract
+          cp /tmp/lua-extract/lua-5.3.3/src/*.c /tmp/lua-extract/lua-5.3.3/src/*.h "$DEST/lua-5.3.3/"
+          rm -rf /tmp/lua-extract /tmp/lua-5.3.3.tar.gz
+
+      - name: Verify Duo swap-screens files
+        run: |
+          set -euo pipefail
+          TARGET_DIR="android/java/org/tboi/recomp"
+          if [ ! -d "$TARGET_DIR" ]; then
+            TARGET_DIR="$(find . -path '*/org/tboi/
